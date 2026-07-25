@@ -1,11 +1,17 @@
 import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
 
 /**
  * Download a file by URL.
  *
- * Validates the target URL first. If no valid URL is provided, throws an error.
- * Handles both native Capacitor and browser environments using fetch + blob URL,
- * falling back to window.open for direct external link navigation.
+ * - On Capacitor (Android/iOS): opens the URL using @capacitor/browser which
+ *   launches a Chrome Custom Tab. Chrome Custom Tabs can trigger the Android
+ *   system Download Manager for PDFs, DOCs, images, and other file types,
+ *   saving them to the device's Downloads folder without navigating away
+ *   from the app.
+ *
+ * - On web: fetches the blob and triggers a programmatic anchor click
+ *   (standard browser download behaviour).
  */
 export async function downloadFile(
   url: string,
@@ -17,11 +23,22 @@ export async function downloadFile(
 
   const cleanUrl = url.trim();
 
-  // Validate URL scheme / format
-  if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://") && !cleanUrl.startsWith("blob:")) {
+  if (
+    !cleanUrl.startsWith("http://") &&
+    !cleanUrl.startsWith("https://") &&
+    !cleanUrl.startsWith("blob:")
+  ) {
     throw new Error("Invalid resource download URL.");
   }
 
+  if (Capacitor.isNativePlatform()) {
+    // Use Chrome Custom Tabs via @capacitor/browser.
+    // Chrome handles file downloads natively using the Android Download Manager.
+    await Browser.open({ url: cleanUrl });
+    return;
+  }
+
+  // Web: fetch blob and trigger anchor download
   try {
     const res = await fetch(cleanUrl);
     if (!res.ok) throw new Error(`Fetch failed with status ${res.status}`);
@@ -35,11 +52,8 @@ export async function downloadFile(
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
   } catch (err) {
-    console.warn("[downloadFile] Blob fetch failed, falling back to window.open:", err);
-    if (Capacitor.isNativePlatform()) {
-      window.open(cleanUrl, "_system");
-    } else {
-      window.open(cleanUrl, "_blank");
-    }
+    // Fallback: open the URL directly in a new tab
+    console.warn("[downloadFile] Blob fetch failed, opening URL directly:", err);
+    window.open(cleanUrl, "_blank");
   }
 }

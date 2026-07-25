@@ -582,7 +582,10 @@ export default function App() {
   }
   async function deleteSelectedActivities() {
     try {
-      await ActivityService.deleteActivitiesById([...selectedActIds]);
+      const actContext = activities
+        .filter((a) => selectedActIds.has(a.id))
+        .map((a) => ({ id: a.id, title: a.title, type: a.type }));
+      await ActivityService.deleteActivitiesById([...selectedActIds], userId ?? undefined, actContext);
       setActivities((prev) => prev.filter((a) => !selectedActIds.has(a.id)));
       clearActSelect();
       toast.success("Activities deleted");
@@ -783,8 +786,9 @@ export default function App() {
     setResFromCard(false);
   }
   async function deleteActivity(id: string) {
+    const act = activities.find((a) => a.id === id);
     try {
-      await ActivityService.deleteActivity(id);
+      await ActivityService.deleteActivity(id, userId ?? undefined, act?.title, act?.type);
       setActivities((prev) => prev.filter((a) => a.id !== id));
       closeActivity();
       toast.success("Activity deleted");
@@ -1056,7 +1060,7 @@ export default function App() {
         confirmLabel: "Delete",
         onConfirm: async () => {
           try {
-            await ActivityService.deleteActivity(a.id);
+            await ActivityService.deleteActivity(a.id, userId ?? undefined, a.title, a.type);
             setActivities((prev) => prev.filter((x) => x.id !== a.id));
             if (selected?.id === a.id) closeActivity();
             toast.success("Activity deleted");

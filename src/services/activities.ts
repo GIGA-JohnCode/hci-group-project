@@ -39,25 +39,81 @@ interface DBDueNotif {
 
 // ─── Notification helpers ─────────────────────────────────────────────────────
 
-function isoToNotif(isoTime: string, actDate: string): ActivityNotif {
+/**
+ * Converts a UTC ISO timestamp from Supabase into a local ActivityNotif.
+ * Uses Date local getters so the displayed time matches the device timezone.
+ */
+function isoToNotif(isoTime: string): ActivityNotif {
   const d = new Date(isoTime);
   const now = new Date();
   const status: ActivityNotif["status"] = d > now ? "scheduled" : "pushed";
-  const notifDate = d.toISOString().split("T")[0];
-  const h = d.getHours();
+  // Build date string from LOCAL components (avoids UTC midnight edge case)
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  const notifDate = `${year}-${month}-${day}`;
+  const h = d.getHours(); // local hour
   const amPm: "am" | "pm" = h < 12 ? "am" : "pm";
   const hour12 = h % 12 === 0 ? 12 : h % 12;
-  const min = Math.round(d.getMinutes() / 5) * 5;
+  const min = d.getMinutes(); // preserve exact minutes
   return { status, notifDate, notifHour: hour12, notifMin: min, notifAmPm: amPm };
 }
 
+/**
+ * Converts a local ActivityNotif into a UTC ISO string for storage in Supabase timestamptz.
+ * Constructs a local Date then calls toISOString() to get the correct UTC offset.
+ */
 function notifToIso(notif: ActivityNotif): string | null {
   if (notif.status === "off" || !notif.notifDate) return null;
   const h24 =
     notif.notifAmPm === "am"
       ? notif.notifHour === 12 ? 0 : notif.notifHour
       : notif.notifHour === 12 ? 12 : notif.notifHour + 12;
-  return `${notif.notifDate}T${String(h24).padStart(2, "0")}:${String(notif.notifMin).padStart(2, "0")}:00`;
+  const [y, mo, d] = notif.notifDate.split("-").map(Number);
+  // Construct as a local Date so toISOString() produces the correct UTC offset
+  const localDt = new Date(y, mo - 1, d, h24, notif.notifMin, 0, 0);
+  return localDt.toISOString();
+}
+
+// ─── OneSignal push helper ────────────────────────────────────────────────────
+
+const OS_APP_ID =
+  import.meta.env.VITE_ONESIGNAL_APP_ID ||
+  "21aa1004-4174-417b-b1c5-c570243d9970";
+const OS_REST_KEY =
+  import.meta.env.VITE_ONESIGNAL_REST_API_KEY ||
+  "REDACTED";
+
+async function onesignalBroadcast(opts: {
+  heading: string;
+  content: string;
+  excludeUserId?: string;
+  data?: Record<string, string>;
+}) {
+  try {
+    const body: Record<string, unknown> = {
+      app_id: OS_APP_ID,
+      included_segments: ["All"],
+      headings: { en: opts.heading },
+      contents: { en: opts.content },
+    };
+    if (opts.excludeUserId) {
+      body.excluded_external_user_ids = [opts.excludeUserId];
+    }
+    if (opts.data) {
+      body.data = opts.data;
+    }
+    await fetch("https://onesignal.com/api/v1/notifications", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Basic ${OS_REST_KEY}`,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    console.error("[OneSignal] Broadcast error:", err);
+  }
 }
 
 // ─── Mapper ───────────────────────────────────────────────────────────────────
@@ -84,7 +140,7 @@ export function dbToActivity(row: DBActivity, userId?: string): Activity {
     : row.due_notifications?.[0];
 
   const notif = myNotif
-    ? isoToNotif(myNotif.remind_at, date)
+    ? isoToNotif(myNotif.remind_at)
     : { ...defaultNotif(date, row.activity_time ?? ""), status: "off" as const };
 
   return {
@@ -170,35 +226,14 @@ export async function createActivity(
     });
   }
 
-  // 2. Broadcast immediate OneSignal push notification to all users except creator
-  const appId =
-    import.meta.env.VITE_ONESIGNAL_APP_ID ||
-    "21aa1004-4174-417b-b1c5-c570243d9970";
-  const restKey =
-    import.meta.env.VITE_ONESIGNAL_REST_API_KEY ||
-    "REDACTED";
-  try {
-    await fetch("https://onesignal.com/api/v1/notifications", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Basic ${restKey}`,
-      },
-      body: JSON.stringify({
-        app_id: appId,
-        included_segments: ["All"],
-        // Exclude the creator so they don't get notified about their own activity
-        excluded_external_user_ids: [userId],
-        headings: { en: `New ${payload.type}: ${payload.title}` },
-        contents: {
-          en: `${payload.courseId ? `${payload.type} · ` : ""}Due ${payload.date}${payload.time ? " at " + payload.time : ""}`,
-        },
-        data: { activity_id: row.id },
-      }),
-    });
-  } catch (err) {
-    console.error("[OneSignal] Broadcast error:", err);
-  }
+  // 2. Broadcast immediate push notification to all users except creator
+  const courseLabel = row.courses?.course_code ?? "";
+  await onesignalBroadcast({
+    heading: `New ${payload.type}: ${payload.title}`,
+    content: `${courseLabel ? courseLabel + " · " : ""}Due ${payload.date}${payload.time ? " at " + payload.time : ""}`,
+    excludeUserId: userId,
+    data: { activity_id: row.id },
+  });
 
   const { data: full, error: fullErr } = await supabase
     .from("activities")
@@ -237,17 +272,51 @@ export async function updateActivity(
     .eq("id", id);
   if (error) throw error;
 
-  // Re-arm notification if it wasn't explicitly off
-  if (prevNotif.status !== "off") {
-    const reArmed: ActivityNotif = { ...prevNotif, status: "scheduled" };
-    const remindAt = notifToIso(reArmed);
-    if (remindAt) {
-      await supabase.from("due_notifications").upsert(
-        { activity_id: id, user_id: userId, remind_at: remindAt, status: "scheduled" },
-        { onConflict: "activity_id,user_id" },
-      );
+  // Re-schedule 24h pre-deadline for ALL users whose notification was not off.
+  // This recalculates based on the NEW date/time.
+  const newDefaultNotif = defaultNotif(payload.date, payload.time);
+  const newRemindAt = notifToIso(newDefaultNotif);
+  if (newRemindAt) {
+    // Fetch existing due_notifications to know which users opted out
+    const { data: existingNotifs } = await supabase
+      .from("due_notifications")
+      .select("user_id, status")
+      .eq("activity_id", id);
+
+    const { data: userProfiles } = await supabase.from("profiles").select("id");
+    const allUserIds = userProfiles?.map((u) => u.id) ?? [userId];
+
+    // Build a set of users who have explicitly turned OFF notifications
+    const optedOut = new Set(
+      (existingNotifs ?? [])
+        .filter((n) => n.status === "off")
+        .map((n) => n.user_id)
+    );
+
+    // Update reminders for users who have not opted out
+    const updateRows = allUserIds
+      .filter((uId) => !optedOut.has(uId))
+      .map((uId) => ({
+        activity_id: id,
+        user_id: uId,
+        remind_at: newRemindAt,
+        status: "scheduled",
+      }));
+
+    if (updateRows.length > 0) {
+      await supabase
+        .from("due_notifications")
+        .upsert(updateRows, { onConflict: "activity_id,user_id" });
     }
   }
+
+  // Broadcast push notification about the update to all except the editor
+  await onesignalBroadcast({
+    heading: `Activity Updated: ${payload.title}`,
+    content: `${payload.type} · Now due ${payload.date}${payload.time ? " at " + payload.time : ""}`,
+    excludeUserId: userId,
+    data: { activity_id: id },
+  });
 
   const { data, error: fetchErr } = await supabase
     .from("activities")
@@ -258,12 +327,40 @@ export async function updateActivity(
   return dbToActivity(data as DBActivity, userId);
 }
 
-export async function deleteActivity(id: string): Promise<void> {
+export async function deleteActivity(id: string, userId?: string, activityTitle?: string, activityType?: string): Promise<void> {
+  // Broadcast cancellation push BEFORE deleting (so we still have data to describe it)
+  if (activityTitle) {
+    await onesignalBroadcast({
+      heading: `Activity Cancelled: ${activityTitle}`,
+      content: `${activityType ?? "Activity"} has been removed`,
+      excludeUserId: userId,
+      data: { activity_id: id },
+    });
+  }
+
+  // Clean up associated notifications
+  await supabase.from("due_notifications").delete().eq("activity_id", id);
+
   const { error } = await supabase.from("activities").delete().eq("id", id);
   if (error) throw error;
 }
 
-export async function deleteActivitiesById(ids: string[]): Promise<void> {
+export async function deleteActivitiesById(ids: string[], userId?: string, activities?: { id: string; title: string; type: string }[]): Promise<void> {
+  // Broadcast for each deleted activity
+  if (activities && activities.length > 0) {
+    for (const act of activities) {
+      await onesignalBroadcast({
+        heading: `Activity Cancelled: ${act.title}`,
+        content: `${act.type} has been removed`,
+        excludeUserId: userId,
+        data: { activity_id: act.id },
+      });
+    }
+  }
+
+  // Clean up associated notifications
+  await supabase.from("due_notifications").delete().in("activity_id", ids);
+
   const { error } = await supabase.from("activities").delete().in("id", ids);
   if (error) throw error;
 }

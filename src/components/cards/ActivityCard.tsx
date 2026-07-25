@@ -93,29 +93,30 @@ export function ActivityCard({
       } ${cardPressed ? "scale-[0.98]" : ""}`}
     >
       <div className="flex items-center justify-between gap-2 mb-1">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           {selectMode && <SelectDot selected={!!selected} />}
           <span
             className={`text-[13px] font-medium uppercase ${tc.text}`}
           >
             {activity.type}
           </span>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
+          {/* Bell icon next to type — clearly about the reminder, not the countdown */}
           {activity.notif.status === "scheduled" && (
             <BellRing
-              size={13}
-              className="text-emerald-600 animate-pulse"
+              size={12}
+              className="text-emerald-600 animate-pulse shrink-0"
               aria-label="Notification scheduled"
             />
           )}
           {activity.notif.status === "off" && (
             <BellOff
-              size={13}
-              className="text-muted-foreground/60"
+              size={12}
+              className="text-muted-foreground/50 shrink-0"
               aria-label="Notifications off"
             />
           )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
           <span className="text-[13px] font-medium text-muted-foreground">
             {du.label}
           </span>
