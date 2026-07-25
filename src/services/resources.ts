@@ -47,6 +47,14 @@ function bytesToHuman(bytes: number | null): string | undefined {
 // ─── Mapper ───────────────────────────────────────────────────────────────────
 
 export function dbToResource(row: DBResource): Resource {
+  let fileUrl = row.url || undefined;
+  if (!fileUrl && row.storage_path) {
+    const { data } = supabase.storage.from("resources").getPublicUrl(row.storage_path);
+    if (data?.publicUrl) {
+      fileUrl = data.publicUrl;
+    }
+  }
+
   return {
     id: row.id,
     name: row.name,
@@ -57,7 +65,7 @@ export function dbToResource(row: DBResource): Resource {
     courseCode: row.courses?.course_code ?? "",
     size: row.size ?? bytesToHuman(row.file_size_bytes),
     description: row.description ?? undefined,
-    url: row.url ?? undefined,
+    url: fileUrl,
   };
 }
 

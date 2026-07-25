@@ -3,34 +3,43 @@ import { Capacitor } from "@capacitor/core";
 /**
  * Download a file by URL.
  *
- * - On Capacitor (Android/iOS): opens the URL in the system browser /
- *   download manager via `window.open(url, "_system")`.  This hands off to
- *   the OS which can handle resumable downloads, authentication headers, and
- *   storage permissions correctly.
- *
- * - On web: fetches the blob and triggers a programmatic anchor click
- *   (standard browser download behaviour).
+ * Validates the target URL first. If no valid URL is provided, throws an error.
+ * Handles both native Capacitor and browser environments using fetch + blob URL,
+ * falling back to window.open for direct external link navigation.
  */
 export async function downloadFile(
   url: string,
   filename: string,
 ): Promise<void> {
-  if (Capacitor.isNativePlatform()) {
-    // Delegate to the OS download manager / browser
-    window.open(url, "_system");
-    return;
+  if (!url || !url.trim()) {
+    throw new Error("No download URL available for this resource.");
   }
 
-  // Web fallback — fetch + blob URL
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to fetch file: ${res.status}`);
-  const blob = await res.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = objectUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(objectUrl);
+  const cleanUrl = url.trim();
+
+  // Validate URL scheme / format
+  if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://") && !cleanUrl.startsWith("blob:")) {
+    throw new Error("Invalid resource download URL.");
+  }
+
+  try {
+    const res = await fetch(cleanUrl);
+    if (!res.ok) throw new Error(`Fetch failed with status ${res.status}`);
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = filename || "download";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+  } catch (err) {
+    console.warn("[downloadFile] Blob fetch failed, falling back to window.open:", err);
+    if (Capacitor.isNativePlatform()) {
+      window.open(cleanUrl, "_system");
+    } else {
+      window.open(cleanUrl, "_blank");
+    }
+  }
 }

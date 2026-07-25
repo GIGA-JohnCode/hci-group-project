@@ -33,15 +33,17 @@ export function ResourcePopup({
 
   async function triggerDownload() {
     if (!url) {
-      toast.error("No file URL available");
+      toast.error("No file URL available for this resource");
       return;
     }
     setDownloading(true);
     try {
       await downloadFile(url, resource.name);
+      toast.success(`Downloaded ${resource.name}`);
       onClose();
-    } catch {
-      toast.error("Download failed");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Download failed";
+      toast.error(msg);
     } finally {
       setDownloading(false);
     }
