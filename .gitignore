@@ -1,0 +1,23 @@
+node_modules/
+dist/
+dist-ssr/
+*.local
+.env
+.env.*
+
+# Android build artifacts
+android/build/
+android/app/build/
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/captures/
+android/*.iml
+android/.idea/
+
+# Android credentials
+android/app/google-services.json
+
+# OS files
+.DS_Store
+Thumbs.db
