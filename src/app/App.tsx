@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { Capacitor } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
 import { AnimatePresence, motion } from "motion/react";
 import { Toaster, toast } from "sonner";
 import {
@@ -344,6 +346,215 @@ export default function App() {
     checkPast();
     const id = setInterval(checkPast, 30_000);
     return () => clearInterval(id);
+  }, []);
+
+  // ── Android Hardware Back Button — centralized dismiss stack ─────────────
+  //
+  // Priority (highest → lowest):
+  //   confirmState → cardMenu → filter popups → search → uploader picker
+  //   → resourcePopup → notifConfig → showForm → resForm → showCourseForm
+  //   → existingPicker → assignPicker → showProfile → select modes
+  //   → navigation back (inActRes → inDetail → inCourseRes)
+  //   → switch to activities tab → exitApp
+  //
+  // Each state ref tracks the latest value so the effect closure never goes stale.
+  const confirmStateRef = useRef(confirmState);
+  const cardMenuRef = useRef(cardMenu);
+  const actFilterPopupRef = useRef(actFilterPopup);
+  const resFilterPopupRef = useRef(resFilterPopup);
+  const showSearchRef = useRef(showSearch);
+  const showUploaderPickerRef = useRef(showUploaderPicker);
+  const resourcePopupRef = useRef(resourcePopup);
+  const notifConfigRef = useRef(notifConfig);
+  const showFormRef = useRef(showForm);
+  const resFormRef = useRef(resForm);
+  const showCourseFormRef = useRef(showCourseForm);
+  const existingPickerRef = useRef(existingPicker);
+  const assignPickerRef = useRef(assignPicker);
+  const showProfileRef = useRef(showProfile);
+  const actSelectModeRef = useRef(actSelectMode);
+  const resSelectModeRef = useRef(resSelectMode);
+  const courseSelectModeRef = useRef(courseSelectMode);
+  const tabRef = useRef(tab);
+  const selectedRef = useRef(selected);
+  const showResourcesRef = useRef(showResources);
+  const selCourseRef = useRef(selCourse);
+
+  // Keep refs in sync with state
+  useEffect(() => { confirmStateRef.current = confirmState; }, [confirmState]);
+  useEffect(() => { cardMenuRef.current = cardMenu; }, [cardMenu]);
+  useEffect(() => { actFilterPopupRef.current = actFilterPopup; }, [actFilterPopup]);
+  useEffect(() => { resFilterPopupRef.current = resFilterPopup; }, [resFilterPopup]);
+  useEffect(() => { showSearchRef.current = showSearch; }, [showSearch]);
+  useEffect(() => { showUploaderPickerRef.current = showUploaderPicker; }, [showUploaderPicker]);
+  useEffect(() => { resourcePopupRef.current = resourcePopup; }, [resourcePopup]);
+  useEffect(() => { notifConfigRef.current = notifConfig; }, [notifConfig]);
+  useEffect(() => { showFormRef.current = showForm; }, [showForm]);
+  useEffect(() => { resFormRef.current = resForm; }, [resForm]);
+  useEffect(() => { showCourseFormRef.current = showCourseForm; }, [showCourseForm]);
+  useEffect(() => { existingPickerRef.current = existingPicker; }, [existingPicker]);
+  useEffect(() => { assignPickerRef.current = assignPicker; }, [assignPicker]);
+  useEffect(() => { showProfileRef.current = showProfile; }, [showProfile]);
+  useEffect(() => { actSelectModeRef.current = actSelectMode; }, [actSelectMode]);
+  useEffect(() => { resSelectModeRef.current = resSelectMode; }, [resSelectMode]);
+  useEffect(() => { courseSelectModeRef.current = courseSelectMode; }, [courseSelectMode]);
+  useEffect(() => { tabRef.current = tab; }, [tab]);
+  useEffect(() => { selectedRef.current = selected; }, [selected]);
+  useEffect(() => { showResourcesRef.current = showResources; }, [showResources]);
+  useEffect(() => { selCourseRef.current = selCourse; }, [selCourse]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    function handleAppBack(event: Event) {
+      // 1. Confirm dialog
+      if (confirmStateRef.current) {
+        event.preventDefault();
+        setConfirmState(null);
+        return;
+      }
+      // 2. Card context menu
+      if (cardMenuRef.current) {
+        event.preventDefault();
+        setCardMenu(null);
+        return;
+      }
+      // 3. Filter popups
+      if (actFilterPopupRef.current || resFilterPopupRef.current) {
+        event.preventDefault();
+        setActFilterPopup(null);
+        setResFilterPopup(null);
+        return;
+      }
+      // 4. Search overlay
+      if (showSearchRef.current) {
+        event.preventDefault();
+        setShowSearch(false);
+        setSearchQ("");
+        return;
+      }
+      // 5. Uploader picker
+      if (showUploaderPickerRef.current) {
+        event.preventDefault();
+        setShowUploaderPicker(false);
+        return;
+      }
+      // 6. Resource popup
+      if (resourcePopupRef.current) {
+        event.preventDefault();
+        setResourcePopup(null);
+        return;
+      }
+      // 7. Notification config sheet
+      if (notifConfigRef.current) {
+        event.preventDefault();
+        setNotifConfig(null);
+        return;
+      }
+      // 8. Activity form sheet
+      if (showFormRef.current) {
+        event.preventDefault();
+        setShowForm(false);
+        return;
+      }
+      // 9. Resource form sheet
+      if (resFormRef.current) {
+        event.preventDefault();
+        setResForm(null);
+        return;
+      }
+      // 10. Course form sheet
+      if (showCourseFormRef.current) {
+        event.preventDefault();
+        setShowCourseForm(false);
+        setEditingCourse(null);
+        return;
+      }
+      // 11. Existing-resources picker
+      if (existingPickerRef.current) {
+        event.preventDefault();
+        setResForm(existingPickerRef.current.resFormSnapshot);
+        setExistingPicker(null);
+        return;
+      }
+      // 12. Assign-to-activity picker
+      if (assignPickerRef.current) {
+        event.preventDefault();
+        setAssignPicker(null);
+        return;
+      }
+      // 13. Profile sheet
+      if (showProfileRef.current) {
+        event.preventDefault();
+        setShowProfile(false);
+        return;
+      }
+      // 14. Exit selection modes
+      if (actSelectModeRef.current) {
+        event.preventDefault();
+        setActSelectMode(false);
+        setSelectedActIds(new Set());
+        return;
+      }
+      if (resSelectModeRef.current) {
+        event.preventDefault();
+        setResSelectMode(false);
+        setSelectedResIds(new Set());
+        return;
+      }
+      if (courseSelectModeRef.current) {
+        event.preventDefault();
+        setCourseSelectMode(false);
+        setSelectedCourseIds(new Set());
+        return;
+      }
+      // 15. Navigate back through activity detail / resources / course
+      const isInActRes = selectedRef.current !== null && showResourcesRef.current;
+      const isInDetail = selectedRef.current !== null && !showResourcesRef.current;
+      const isInCourseRes = tabRef.current === "resources" && selCourseRef.current !== null;
+      if (isInActRes) {
+        event.preventDefault();
+        setResSelectMode(false);
+        setSelectedResIds(new Set());
+        if (resFromCard) {
+          setSelected(null);
+          setShowResources(false);
+          setResFromCard(false);
+        } else {
+          setShowResources(false);
+        }
+        return;
+      }
+      if (isInDetail) {
+        event.preventDefault();
+        setSelected(null);
+        setShowResources(false);
+        setResFromCard(false);
+        return;
+      }
+      if (isInCourseRes) {
+        event.preventDefault();
+        setSelCourse(null);
+        setResSelectMode(false);
+        setSelectedResIds(new Set());
+        setResFilter("all");
+        setResCategoryFilter("all");
+        setResUploaderFilter(null);
+        return;
+      }
+      // 16. If not on activities tab, go there first
+      if (tabRef.current !== "activities") {
+        event.preventDefault();
+        setTab("activities");
+        return;
+      }
+      // 17. Nothing left to dismiss — exit the app
+      CapacitorApp.exitApp();
+    }
+
+    window.addEventListener("app:back", handleAppBack);
+    return () => window.removeEventListener("app:back", handleAppBack);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Confirm helper ────────────────────────────────────────────────────────
