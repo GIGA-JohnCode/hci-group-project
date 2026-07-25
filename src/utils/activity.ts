@@ -17,11 +17,18 @@ export function typeConfig(type: ActivityType) {
   return map[type];
 }
 
+function formatLocalDate(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function daysUntil(dateStr: string) {
-  const diff = Math.ceil(
-    (new Date(dateStr + "T00:00:00").getTime() - TODAY_MS) /
-      86400000,
-  );
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const target = new Date(dateStr + "T00:00:00");
+  const diff = Math.round((target.getTime() - today.getTime()) / 86400000);
   if (diff < 0)
     return { label: "Past", color: "text-muted-foreground" };
   if (diff === 0)
@@ -45,7 +52,7 @@ export function defaultNotif(
   d.setDate(d.getDate() - 1);
   return {
     status: "scheduled",
-    notifDate: d.toISOString().slice(0, 10),
+    notifDate: formatLocalDate(d),
     notifHour: h,
     notifMin: min,
     notifAmPm: ap,

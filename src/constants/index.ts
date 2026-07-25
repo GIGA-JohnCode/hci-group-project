@@ -13,14 +13,24 @@ export const RESOURCE_CATEGORIES: ResourceCategory[] = [
 
 // ─── Today / Tomorrow ───────────────────────────────────────────────────────────
 
-export const TODAY_STR = "2026-07-22";
+function getTodayStr(): string {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export const TODAY_STR = getTodayStr();
 export const TODAY_MS = new Date(TODAY_STR + "T00:00:00").getTime();
 
-export const TOMORROW_STR = new Date(
-  new Date(TODAY_STR + "T00:00:00").getTime() + 86400000,
-)
-  .toISOString()
-  .slice(0, 10);
+export const TOMORROW_STR = (() => {
+  const d = new Date(TODAY_MS + 86400000);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+})();
 
 // ─── Constants / shared styles ──────────────────────────────────────────────────
 
