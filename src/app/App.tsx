@@ -36,6 +36,7 @@ import * as CourseService from "../services/courses";
 import * as ActivityService from "../services/activities";
 import * as ResourceService from "../services/resources";
 import { seedDatabase } from "../services/seed";
+import { supabase } from "../lib/supabase";
 import { CARD, RESOURCE_CATEGORIES } from "../constants";
 import { typeConfig, defaultNotif, parseActivityDt } from "../utils/activity";
 import { formatDate, formatNotifDateTime } from "../utils/format";
@@ -270,6 +271,59 @@ export default function App() {
       .catch(console.error)
       .finally(() => setAuthLoading(false));
   }, [loadData]);
+
+  // ── Supabase Realtime — sync activities & resources across devices ────────
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    // Subscribe to INSERT/UPDATE/DELETE on activities table
+    const channel = supabase
+      .channel("realtime:app")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "activities" },
+        () => {
+          // Re-fetch so we get full joins (courses, due_notifications)
+          if (userId) ActivityService.fetchActivities(userId).then((a) =>
+            setActivities(a.sort((x, y) => x.date.localeCompare(y.date))),
+          ).catch(console.error);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "activities" },
+        () => {
+          if (userId) ActivityService.fetchActivities(userId).then((a) =>
+            setActivities(a.sort((x, y) => x.date.localeCompare(y.date))),
+          ).catch(console.error);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "activities" },
+        (payload) => {
+          setActivities((prev) => prev.filter((a) => a.id !== payload.old?.id));
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "resources" },
+        () => {
+          ResourceService.fetchResources().then(setResources).catch(console.error);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "resources" },
+        (payload) => {
+          setResources((prev) => prev.filter((r) => r.id !== payload.old?.id));
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [isLoggedIn, userId]);
 
   // ── Auto-past: flip isPast when activity due datetime passes ─────────────
   useEffect(() => {
@@ -572,17 +626,16 @@ export default function App() {
         toast.success("Activity created");
         // Broadcast to all users via notification_now table.
         // The send-notifications edge function (or a DB trigger) will pick this up.
-        import("../lib/supabase").then(({ supabase }) =>
-          supabase.from("notification_now").insert({
-            title: `New ${data.type}: ${data.title}`,
-            body: `${data.courseCode} · Due ${data.date}${data.time ? " at " + data.time : ""}`,
-            category: "new_activity",
-            status: "pending",
-            data: { activity_id: a.id },
-          }).then(({ error }) => {
-            if (error) console.error("[notification_now]", error);
-          })
-        );
+        supabase.from("notification_now").insert({
+          title: `New ${data.type}: ${data.title}`,
+          body: `${data.courseCode} · Due ${data.date}${data.time ? " at " + data.time : ""}`,
+          category: "new_activity",
+          status: "pending",
+          data: { activity_id: a.id },
+        }).then(({ error }) => {
+          if (error) console.error("[notification_now]", error);
+        });
+
       } else if (editingActId) {
         const prevAct = activities.find((a) => a.id === editingActId);
         const prevNotif = prevAct?.notif ?? defaultNotif(data.date, data.time);
@@ -2104,6 +2157,7 @@ export default function App() {
           <PickerSheet<Activity>
             title="Add to which activities?"
             items={activities.filter((a) => {
+              if (a.isPast) return false;
               const codes = new Set(
                 assignPicker.map(
                   (rid) =>

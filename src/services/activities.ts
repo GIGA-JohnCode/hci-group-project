@@ -149,16 +149,55 @@ export async function createActivity(
 
   const row = data as DBActivity;
 
-  // Schedule a notification for this user
+  // 1. Schedule 24h pre-deadline reminders in `due_notifications` for ALL users
   const notif = defaultNotif(payload.date, payload.time);
   const remindAt = notifToIso(notif);
   if (remindAt) {
-    await supabase.from("due_notifications").insert({
+    const { data: userProfiles } = await supabase.from("profiles").select("id");
+    const targetUserIds = userProfiles && userProfiles.length > 0
+      ? userProfiles.map((u) => u.id)
+      : [userId];
+
+    const dueRows = targetUserIds.map((uId) => ({
       activity_id: row.id,
-      user_id: userId,
+      user_id: uId,
       remind_at: remindAt,
       status: "scheduled",
+    }));
+
+    await supabase.from("due_notifications").upsert(dueRows, {
+      onConflict: "activity_id,user_id",
     });
+  }
+
+  // 2. Broadcast immediate OneSignal push notification to all users except creator
+  const appId =
+    import.meta.env.VITE_ONESIGNAL_APP_ID ||
+    "21aa1004-4174-417b-b1c5-c570243d9970";
+  const restKey =
+    import.meta.env.VITE_ONESIGNAL_REST_API_KEY ||
+    "REDACTED";
+  try {
+    await fetch("https://onesignal.com/api/v1/notifications", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Basic ${restKey}`,
+      },
+      body: JSON.stringify({
+        app_id: appId,
+        included_segments: ["All"],
+        // Exclude the creator so they don't get notified about their own activity
+        excluded_external_user_ids: [userId],
+        headings: { en: `New ${payload.type}: ${payload.title}` },
+        contents: {
+          en: `${payload.courseId ? `${payload.type} · ` : ""}Due ${payload.date}${payload.time ? " at " + payload.time : ""}`,
+        },
+        data: { activity_id: row.id },
+      }),
+    });
+  } catch (err) {
+    console.error("[OneSignal] Broadcast error:", err);
   }
 
   const { data: full, error: fullErr } = await supabase

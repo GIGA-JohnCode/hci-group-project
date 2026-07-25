@@ -22,6 +22,9 @@ import { Backdrop } from "../ui/Backdrop";
 import { Drum } from "./Drum";
 import { CalendarPicker } from "./CalendarPicker";
 
+/** Short weekday letters in JS day-index order (0=Sun … 6=Sat) */
+const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"] as const;
+
 export function NotifConfigSheet({
   activity,
   onClose,
@@ -37,38 +40,56 @@ export function NotifConfigSheet({
   const [hourIdx, setHourIdx] = useState(
     Math.max(0, HOURS_ARR.indexOf(String(n.notifHour))),
   );
-  const [minIdx, setMinIdx] = useState(n.notifMin); // direct index 0-59
+  // minIdx is a direct 0-59 index matching MINS_ARR
+  const [minIdx, setMinIdx] = useState(
+    Math.min(Math.max(0, n.notifMin), 59),
+  );
   const [ampmIdx, setAmpmIdx] = useState(
     Math.max(0, AMPM_ARR.indexOf(n.notifAmPm)),
   );
   const [showCalendar, setShowCalendar] = useState(false);
 
-  const weekDays = useMemo(
-    () =>
-      Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(TODAY_MS + i * 86400000);
-        return {
-          str: d.toISOString().slice(0, 10),
-          letter: "SMTWTFS"[d.getDay()],
-          num: d.getDate(),
-        };
-      }),
-    [],
-  );
+  // Build 7 consecutive days starting from today using local time
+  const weekDays = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => {
+      // Use TODAY_MS (already midnight local) + offset
+      const d = new Date(TODAY_MS + i * 86400000);
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      const dateStr = `${year}-${month}-${day}`;
+      return {
+        str: dateStr,
+        // getDay() returns 0-6 (Sun-Sat) — map to letter correctly
+        letter: DAY_LETTERS[d.getDay()],
+        num: d.getDate(),
+      };
+    });
+  }, []);
 
   function dateLabel(s: string) {
     if (s === TODAY_STR) return "Today";
     if (s === TOMORROW_STR) return "Tomorrow";
-    return new Date(s + "T00:00:00").toLocaleDateString(
-      "en-US",
-      { weekday: "short", month: "short", day: "numeric" },
-    );
+    // Parse as local date to avoid UTC offset shifting the day
+    return new Date(s + "T00:00:00").toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+  }
+
+  /** Preview string shown below the drum — always reflects current drum state */
+  function previewLabel() {
+    const h = parseInt(HOURS_ARR[hourIdx]);
+    const m = MINS_ARR[minIdx];
+    const ap = AMPM_ARR[ampmIdx];
+    return `${dateLabel(nDate)}, ${h}:${m} ${ap.toUpperCase()}`;
   }
 
   function handleHourChange(newIdx: number) {
     const old = hourIdx;
     setHourIdx(newIdx);
-    // Auto-swap am/pm when crossing 12↔1 boundary
+    // Auto-swap am/pm when wrapping across 12 → 1 or 1 → 12 boundary
     if (
       (old === 0 && newIdx === 11) ||
       (old === 11 && newIdx === 0)
@@ -88,6 +109,7 @@ export function NotifConfigSheet({
       });
       return;
     }
+
     // Build notification datetime
     let h = parseInt(HOURS_ARR[hourIdx]);
     const ap = AMPM_ARR[ampmIdx];
@@ -107,15 +129,11 @@ export function NotifConfigSheet({
       const dl =
         activity.time +
         " on " +
-        new Date(
-          activity.date + "T00:00:00",
-        ).toLocaleDateString("en-US", {
+        new Date(activity.date + "T00:00:00").toLocaleDateString("en-US", {
           month: "short",
           day: "numeric",
         });
-      toast.error(
-        `Reminder must be before the deadline (${dl}).`,
-      );
+      toast.error(`Reminder must be before the deadline (${dl}).`);
       return;
     }
     onSave({
@@ -144,9 +162,7 @@ export function NotifConfigSheet({
         {/* Header */}
         <div className="flex items-center justify-between px-4 pt-4 pb-2 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-extrabold text-base">
-              Set Reminder
-            </h2>
+            <h2 className="font-extrabold text-base">Set Reminder</h2>
             <p className="text-xs text-muted-foreground truncate">
               {activity.title} · {activity.time}
             </p>
@@ -167,19 +183,11 @@ export function NotifConfigSheet({
           >
             <div className="flex items-center gap-2.5">
               {enabled ? (
-                <BellRing
-                  size={17}
-                  className="text-emerald-600"
-                />
+                <BellRing size={17} className="text-emerald-600" />
               ) : (
-                <BellOff
-                  size={17}
-                  className="text-muted-foreground"
-                />
+                <BellOff size={17} className="text-muted-foreground" />
               )}
-              <span className="text-sm font-semibold">
-                Reminder
-              </span>
+              <span className="text-sm font-semibold">Reminder</span>
             </div>
             <div
               className={`w-11 h-6 rounded-full p-0.5 transition-colors ${enabled ? "bg-primary" : "bg-black/15"}`}
@@ -191,7 +199,7 @@ export function NotifConfigSheet({
           </button>
         </div>
 
-        {/* Drum section — no backgrounds, floats on card */}
+        {/* Drum section */}
         <div
           className={`shrink-0 transition-opacity ${enabled ? "opacity-100" : "opacity-30 pointer-events-none"}`}
         >
@@ -203,10 +211,7 @@ export function NotifConfigSheet({
             />
             <span
               className="shrink-0 text-2xl font-black pb-px"
-              style={{
-                color: "var(--foreground)",
-                opacity: 0.3,
-              }}
+              style={{ color: "var(--foreground)", opacity: 0.3 }}
             >
               :
             </span>
@@ -222,11 +227,16 @@ export function NotifConfigSheet({
               onIdx={setAmpmIdx}
             />
           </div>
+
+          {/* Live preview — always in sync with drum state */}
+          <p className="text-center text-xs text-muted-foreground pb-1 font-medium">
+            {enabled ? previewLabel() : ""}
+          </p>
         </div>
 
         {/* Date row */}
         <div
-          className={`flex items-center justify-between px-4 pt-3 pb-1 shrink-0 transition-opacity ${enabled ? "opacity-100" : "opacity-30 pointer-events-none"}`}
+          className={`flex items-center justify-between px-4 pt-2 pb-1 shrink-0 transition-opacity ${enabled ? "opacity-100" : "opacity-30 pointer-events-none"}`}
         >
           <p className="text-sm font-bold text-foreground">
             {dateLabel(nDate)}
@@ -235,10 +245,7 @@ export function NotifConfigSheet({
             onClick={() => setShowCalendar(true)}
             className="w-9 h-9 flex items-center justify-center rounded-full bg-secondary active:scale-90 transition-all"
           >
-            <CalendarDays
-              size={17}
-              className="text-muted-foreground"
-            />
+            <CalendarDays size={17} className="text-muted-foreground" />
           </button>
         </div>
 
@@ -259,15 +266,17 @@ export function NotifConfigSheet({
                     : "text-muted-foreground hover:bg-secondary"
                 }`}
               >
-                <span className="text-[10px] font-bold">
-                  {d.letter}
-                </span>
-                <span className="text-sm font-extrabold">
-                  {d.num}
-                </span>
-                {/* Blue dot for deadline day */}
+                <span className="text-[10px] font-bold">{d.letter}</span>
+                <span className="text-sm font-extrabold">{d.num}</span>
+                {/* Blue dot marks the activity deadline day */}
                 <span
-                  className={`w-1.5 h-1.5 rounded-full mt-0.5 ${isDL ? (sel ? "bg-white/70" : "bg-blue-500") : "invisible"}`}
+                  className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
+                    isDL
+                      ? sel
+                        ? "bg-white/70"
+                        : "bg-blue-500"
+                      : "invisible"
+                  }`}
                 />
               </button>
             );
@@ -285,7 +294,7 @@ export function NotifConfigSheet({
         </div>
       </motion.div>
 
-      {/* Custom calendar popup — centered in viewport */}
+      {/* Custom calendar popup */}
       <AnimatePresence>
         {showCalendar && (
           <CalendarPicker
