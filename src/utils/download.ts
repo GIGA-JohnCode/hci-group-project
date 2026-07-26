@@ -1,15 +1,32 @@
 import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
+import { FileSharer } from "@capgo/capacitor-file-sharer";
+
+function getMimeType(filename: string): string {
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  switch (ext) {
+    case 'pdf': return 'application/pdf';
+    case 'jpg':
+    case 'jpeg': return 'image/jpeg';
+    case 'png': return 'image/png';
+    case 'docx': return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    case 'doc': return 'application/msword';
+    case 'txt': return 'text/plain';
+    case 'zip': return 'application/zip';
+    case 'csv': return 'text/csv';
+    case 'mp4': return 'video/mp4';
+    case 'mp3': return 'audio/mpeg';
+    default: return 'application/octet-stream';
+  }
+}
 
 /**
  * Download a file by URL, saving it to the device.
  *
  * On Capacitor (Android/iOS):
- *   - Uses @capacitor/filesystem `Filesystem.downloadFile()` to download the
- *     file directly to the device's external storage (accessible via the
- *     Files app under Android/data/<app-id>/files/).
- *   - Does NOT open any browser tab.
- *   - Returns the saved path for user feedback.
+ *   - Uses @capacitor/filesystem to download into app sandbox (Directory.Data)
+ *   - Uses @capgo/capacitor-file-sharer to export it to the public Downloads folder.
+ *   - Cleans up the sandbox copy.
  *
  * On Web:
  *   - Fetches as a blob and triggers an anchor-click download.
@@ -32,22 +49,51 @@ export async function downloadFile(
     throw new Error("Invalid resource download URL.");
   }
 
-  // Sanitize filename: remove any path separators that could escape the directory
   const safeName = (filename || "download").replace(/[/\\?%*:|"<>]/g, "_");
 
   if (Capacitor.isNativePlatform()) {
-    // Download directly to device external storage via Filesystem plugin.
-    // Directory.External maps to getExternalFilesDir(null) on Android,
-    // which appears in the Files app under Android/data/<app-id>/files/.
-    await Filesystem.downloadFile({
-      url: cleanUrl,
-      path: safeName,
-      directory: Directory.External,
-    });
-    return;
+    const sandboxPath = safeName;
+    try {
+      // Stage 1: Ingest network resource into isolated context
+      await Filesystem.downloadFile({
+        url: cleanUrl,
+        path: sandboxPath,
+        directory: Directory.Data,
+      });
+
+      // Stage 2: Extract binary state out of the sandbox
+      const payloadBuffer = await Filesystem.readFile({
+        path: sandboxPath,
+        directory: Directory.Data,
+      });
+
+      // Remove Data URI header if present
+      let base64Data = payloadBuffer.data as string;
+      if (base64Data.includes(',')) {
+        base64Data = base64Data.split(',')[1];
+      }
+
+      // Stage 3: Request MediaStore abstraction layer mapping
+      await FileSharer.save({
+        filename: safeName,
+        contentType: getMimeType(safeName),
+        base64Data: base64Data,
+        android: {
+          saveDirectory: 'downloads',
+          relativePath: 'Download',
+        },
+      });
+      return;
+    } finally {
+      // Stage 4: Enforce deterministic cleanup of sandboxed resource
+      await Filesystem.deleteFile({
+        path: sandboxPath,
+        directory: Directory.Data,
+      }).catch(() => null);
+    }
   }
 
-  // Web: fetch blob and trigger anchor download
+  // Web fallback
   try {
     const res = await fetch(cleanUrl);
     if (!res.ok) throw new Error(`Fetch failed with status ${res.status}`);

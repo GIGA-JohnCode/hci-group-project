@@ -381,6 +381,8 @@ export default function App() {
   const showResourcesRef = useRef(showResources);
   const selCourseRef = useRef(selCourse);
 
+  const resFromCardRef = useRef(resFromCard);
+
   // Keep refs in sync with state
   useEffect(() => { confirmStateRef.current = confirmState; }, [confirmState]);
   useEffect(() => { cardMenuRef.current = cardMenu; }, [cardMenu]);
@@ -403,6 +405,7 @@ export default function App() {
   useEffect(() => { selectedRef.current = selected; }, [selected]);
   useEffect(() => { showResourcesRef.current = showResources; }, [showResources]);
   useEffect(() => { selCourseRef.current = selCourse; }, [selCourse]);
+  useEffect(() => { resFromCardRef.current = resFromCard; }, [resFromCard]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -517,7 +520,7 @@ export default function App() {
         event.preventDefault();
         setResSelectMode(false);
         setSelectedResIds(new Set());
-        if (resFromCard) {
+        if (resFromCardRef.current) {
           setSelected(null);
           setShowResources(false);
           setResFromCard(false);
@@ -616,6 +619,7 @@ export default function App() {
     try {
       await ResourceService.deleteResourcesById([...selectedResIds]);
       setResources((prev) => prev.filter((r) => !selectedResIds.has(r.id)));
+      if (userId) ActivityService.fetchActivities(userId).then(setActivities).catch(console.error);
       clearResSelect();
       toast.success("Resources deleted");
     } catch {
@@ -626,6 +630,7 @@ export default function App() {
     try {
       await ResourceService.deleteResource(id);
       setResources((prev) => prev.filter((r) => r.id !== id));
+      if (userId) ActivityService.fetchActivities(userId).then(setActivities).catch(console.error);
       toast.success("Resource deleted");
     } catch {
       toast.error("Failed to delete resource");
@@ -930,6 +935,9 @@ export default function App() {
           url: data.url || fileUrl || undefined,
         });
         setResources((prev) => [r, ...prev]);
+        if (resForm.activityId && userId) {
+          ActivityService.fetchActivities(userId).then(setActivities).catch(console.error);
+        }
         toast.success("Resource added");
       } else {
         const id = resForm.resource.id;
@@ -981,6 +989,7 @@ export default function App() {
       if (userId) {
         const r = await ResourceService.fetchResources();
         setResources(r);
+        ActivityService.fetchActivities(userId).then(setActivities).catch(console.error);
       }
       setAssignPicker(null);
       clearResSelect();
@@ -1087,6 +1096,12 @@ export default function App() {
     setCardMenu(null);
     if (action === "assign") setAssignPicker([r.id]);
     if (action === "select") enterResSelectMode(r.id);
+    if (action === "download") {
+      toast.info("Starting download...");
+      downloadFile(r.url!, r.name)
+        .then(() => toast.success(`Saved: ${r.name}`))
+        .catch(() => toast.error(`Failed to download ${r.name}`));
+    }
     if (action === "edit")
       setResForm({ mode: "edit", resource: r });
     if (action === "delete") {
@@ -2604,6 +2619,18 @@ export default function App() {
                       )
                     }
                   />
+                  {cardMenu.item.url && (
+                    <MenuItem
+                      icon={<Download size={16} />}
+                      label="Download"
+                      onClick={() =>
+                        handleResourceMenuAction(
+                          "download",
+                          cardMenu.item,
+                        )
+                      }
+                    />
+                  )}
                   {canEditResource(cardMenu.item) && (
                     <MenuItem
                       icon={<Pencil size={16} />}

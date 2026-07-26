@@ -42,7 +42,7 @@ export interface Resource {
   type: "pdf" | "link" | "image" | "doc";
   category: ResourceCategory;
   addedBy: string;
-  activityId?: string;
+  activityIds: string[];
   courseCode: string;
   size?: string;
   description?: string;

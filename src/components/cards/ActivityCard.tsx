@@ -199,7 +199,7 @@ export function ActivityCard({
               {/* Resource count badge — only rendered when count > 0 */}
               {(activity.resourceCount ?? 0) > 0 && (
                 <span
-                  className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-[3px] rounded-full bg-red-500 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-sm pointer-events-none"
+                  className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-[3px] rounded-full bg-slate-800 text-slate-100 text-[10px] font-bold leading-none flex items-center justify-center shadow-sm pointer-events-none"
                   aria-label={`${activity.resourceCount} resources`}
                 >
                   {(activity.resourceCount ?? 0) > 99 ? "99+" : activity.resourceCount}
