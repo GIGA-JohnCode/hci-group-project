@@ -23,14 +23,16 @@ export function Drum({
   items,
   idx,
   onIdx,
+  circular = true,
 }: {
   items: string[];
   idx: number;
   onIdx: (i: number) => void;
+  circular?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const n = items.length;
-  const tripled = [...items, ...items, ...items];
+  const renderItems = circular ? [...items, ...items, ...items] : items;
   const containerHeight = D_VIS * D_H;
   const pad = Math.floor(D_VIS / 2) * D_H;
 
@@ -42,7 +44,7 @@ export function Drum({
     (targetIdx: number, smooth = false) => {
       if (!ref.current) return;
       isInternalScroll.current = true;
-      const target = (n + targetIdx) * D_H;
+      const target = (circular ? n + targetIdx : targetIdx) * D_H;
 
       const doScroll = () => {
         if (!ref.current) return;
@@ -61,7 +63,7 @@ export function Drum({
 
       requestAnimationFrame(doScroll);
     },
-    [n],
+    [n, circular],
   );
 
   // Sync scroll position whenever idx changes externally (parent change)
@@ -78,11 +80,14 @@ export function Drum({
       if (!ref.current || isInternalScroll.current) return;
 
       const rawIdx = Math.round(ref.current.scrollTop / D_H);
-      const calculatedIdx = ((rawIdx % n) + n) % n;
+      let calculatedIdx = rawIdx;
+      if (circular) {
+        calculatedIdx = ((rawIdx % n) + n) % n;
+      }
 
       if (calculatedIdx !== idx) {
         onIdx(calculatedIdx);
-      } else if (rawIdx < n || rawIdx >= 2 * n) {
+      } else if (circular && (rawIdx < n || rawIdx >= 2 * n)) {
         // Re-centre into the middle copy without notifying parent
         scrollToIdx(calculatedIdx, false);
       }
@@ -90,9 +95,16 @@ export function Drum({
   }, [idx, n, onIdx, scrollToIdx]);
 
   function handleStep(delta: number) {
-    const nextIdx = (((idx + delta) % n) + n) % n;
-    onIdx(nextIdx);
-    scrollToIdx(nextIdx, true);
+    let nextIdx = idx + delta;
+    if (circular) {
+      nextIdx = ((nextIdx % n) + n) % n;
+    } else {
+      nextIdx = Math.max(0, Math.min(n - 1, nextIdx));
+    }
+    if (nextIdx !== idx) {
+      onIdx(nextIdx);
+      scrollToIdx(nextIdx, true);
+    }
   }
 
   function handleItemClick(itemIdx: number) {
@@ -142,11 +154,12 @@ export function Drum({
             scrollSnapType: "y mandatory",
             scrollbarWidth: "none",
             WebkitOverflowScrolling: "touch",
+            padding: `${pad}px 0`
           } as React.CSSProperties}
         >
-          <div style={{ height: pad }} />
-          {tripled.map((item, i) => {
-            const itemIdx = i % n;
+          {renderItems.map((item, i) => {
+            // If circular, map index to 0..n-1
+            const itemIdx = circular ? i % n : i;
             const isSelected = itemIdx === idx;
 
             return (
@@ -174,7 +187,6 @@ export function Drum({
               </div>
             );
           })}
-          <div style={{ height: pad }} />
         </div>
       </div>
       <button

@@ -233,10 +233,8 @@ export function CalendarView({
                     ? "bg-primary text-white shadow-[0_2px_8px_rgba(79,70,229,0.4)]"
                     : hasAct
                       ? "bg-primary/10 text-primary font-extrabold"
-                      : isToday
-                        ? "ring-1 ring-inset ring-primary/40 text-primary"
-                        : "text-foreground hover:bg-secondary"
-                }`}
+                      : "text-foreground hover:bg-secondary"
+                } ${isToday && !isSel ? "ring-2 ring-inset ring-primary/50 text-primary font-extrabold" : ""}`}
               >
                 {day}
               </button>

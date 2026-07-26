@@ -249,9 +249,8 @@ export async function createActivity(
       status: "scheduled",
     }));
 
-    await supabase.from("due_notifications").upsert(dueRows, {
-      onConflict: "activity_id,user_id",
-    });
+    const { error: insertErr } = await supabase.from("due_notifications").insert(dueRows);
+    if (insertErr) console.error("[createActivity] due_notifications insert error:", insertErr);
   }
 
   // 2. Broadcast immediate push notification to all users except creator

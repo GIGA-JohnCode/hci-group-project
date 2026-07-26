@@ -49,7 +49,20 @@ export async function downloadFile(
     throw new Error("Invalid resource download URL.");
   }
 
-  const safeName = (filename || "download").replace(/[/\\?%*:|"<>]/g, "_");
+  let safeName = (filename || "download").replace(/[/\\?%*:|"<>]/g, "_");
+  
+  // Ensure the file has an extension
+  if (!safeName.includes('.')) {
+    try {
+      const urlPath = new URL(cleanUrl).pathname;
+      const urlExt = urlPath.split('.').pop()?.toLowerCase();
+      if (urlExt && urlExt !== urlPath.toLowerCase()) {
+        safeName += `.${urlExt}`;
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+  }
 
   if (Capacitor.isNativePlatform()) {
     const sandboxPath = safeName;
@@ -67,11 +80,10 @@ export async function downloadFile(
         directory: Directory.Data,
       });
 
-      // Remove Data URI header if present
-      let base64Data = payloadBuffer.data as string;
-      if (base64Data.includes(',')) {
-        base64Data = base64Data.split(',')[1];
-      }
+      // Remove Data URI header if present - WAIT! The plugin supports data URI prefixes.
+      // Do NOT strip it manually because split(',') creates huge memory copies for large files
+      // which can cause Out Of Memory or ERR_PARAM_DATA_INVALID.
+      const base64Data = payloadBuffer.data as string;
 
       // Stage 3: Request MediaStore abstraction layer mapping
       await FileSharer.save({
@@ -80,7 +92,6 @@ export async function downloadFile(
         base64Data: base64Data,
         android: {
           saveDirectory: 'downloads',
-          relativePath: 'Download',
         },
       });
       return;

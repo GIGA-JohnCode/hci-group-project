@@ -225,6 +225,7 @@ export function NotifConfigSheet({
               items={AMPM_ARR}
               idx={ampmIdx}
               onIdx={setAmpmIdx}
+              circular={false}
             />
           </div>
 
