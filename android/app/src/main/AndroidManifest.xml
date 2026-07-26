@@ -36,6 +36,13 @@
     </application>
 
     <!-- Permissions -->
-
+    <!--
+        INTERNET is required for Capacitor's network bridge and for downloading
+        resources from Supabase storage. We do NOT need READ/WRITE_EXTERNAL_STORAGE
+        for saving to the public /Download/ folder: on Android 10+ (API 29+),
+        MediaStore.Downloads is the supported write path and does not require a
+        storage permission. The app only reads back files it itself wrote, which
+        also does not require a permission.
+    -->
     <uses-permission android:name="android.permission.INTERNET" />
 </manifest>
