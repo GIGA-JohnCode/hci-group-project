@@ -154,6 +154,7 @@ export default function App() {
   const [editingActId, setEditingActId] = useState<
     string | null
   >(null);
+  const [actSubmitting, setActSubmitting] = useState(false);
 
   // Calendar
   const [calYear, setCalYear] = useState(2026);
@@ -825,6 +826,7 @@ export default function App() {
   async function handleFormSubmit(data: typeof BLANK_FORM) {
     const course = courses.find((c) => c.code === data.courseCode)!;
     if (!userId) return;
+    setActSubmitting(true);
     try {
       if (formMode === "create") {
         const a = await ActivityService.createActivity(
@@ -839,9 +841,10 @@ export default function App() {
           },
           userId,
         );
-        setActivities((prev) =>
-          [...prev, a].sort((x, y) => x.date.localeCompare(y.date)),
-        );
+        setActivities((prev) => {
+          if (prev.some((x) => x.id === a.id)) return prev;
+          return [...prev, a].sort((x, y) => x.date.localeCompare(y.date));
+        });
         toast.success("Activity created");
         // Broadcast to all users via notification_now table.
         // The send-notifications edge function (or a DB trigger) will pick this up.
@@ -883,6 +886,8 @@ export default function App() {
       }
     } catch {
       toast.error("Failed to save activity");
+    } finally {
+      setActSubmitting(false);
     }
     setShowForm(false);
   }
@@ -934,7 +939,10 @@ export default function App() {
           description: data.description || undefined,
           url: data.url || fileUrl || undefined,
         });
-        setResources((prev) => [r, ...prev]);
+        setResources((prev) => {
+          if (prev.some((x) => x.id === r.id)) return prev;
+          return [r, ...prev];
+        });
         if (resForm.activityId && userId) {
           ActivityService.fetchActivities(userId).then(setActivities).catch(console.error);
         }
@@ -2241,6 +2249,7 @@ export default function App() {
             courses={courses}
             onClose={() => setShowForm(false)}
             onSubmit={handleFormSubmit}
+            isSubmitting={actSubmitting}
           />
         )}
       </AnimatePresence>

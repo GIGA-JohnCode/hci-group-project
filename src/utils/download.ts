@@ -50,8 +50,7 @@ export async function downloadFile(
   }
 
   let safeName = (filename || "download").replace(/[/\\?%*:|"<>]/g, "_");
-  
-  // Ensure the file has an extension
+
   if (!safeName.includes('.')) {
     try {
       const urlPath = new URL(cleanUrl).pathname;
@@ -65,51 +64,40 @@ export async function downloadFile(
   }
 
   if (Capacitor.isNativePlatform()) {
-    // Use a per-download sandbox filename to avoid collisions between concurrent
-    // downloads with the same display name. The downloaded file is streamed
-    // directly to app-private storage by Filesystem.downloadFile. We use a
-    // single-segment name (no subdirectory) because Filesystem does not
-    // auto-create parent directories on the native side.
-    const sandboxPath = `${Date.now()}_${safeName}`;
+    const sandboxPath = safeName;
     try {
-      // Stage 1: Stream the network resource into the app's internal sandbox.
-      // This avoids any JS-heap allocation of the file body.
+      // Stage 1: Ingest network resource into isolated context
       await Filesystem.downloadFile({
         url: cleanUrl,
         path: sandboxPath,
         directory: Directory.Data,
       });
 
-      // Resolve to an absolute file:// URI. FileSharer's Android implementation
-      // expects either a content://, file://, or _capacitor_file_ URI — a raw
-      // relative path would be resolved against the JVM cwd and silently fail.
-      const { uri: sandboxUri } = await Filesystem.getUri({
+      // Stage 2: Extract binary state out of the sandbox
+      const payloadBuffer = await Filesystem.readFile({
         path: sandboxPath,
         directory: Directory.Data,
       });
 
-      // Stage 2: Hand the sandbox file directly to the native file sharer.
-      // The plugin opens a FileInputStream and copies the bytes straight into
-      // MediaStore.Downloads on Android Q+, so nothing has to be base64-encoded
-      // in JS memory. This is the path that makes the file appear in the
-      // device's public /Download/ folder.
-      const { uri: savedUri } = await FileSharer.save({
+      // Remove Data URI header if present
+      let base64Data = payloadBuffer.data as string;
+      if (base64Data.includes(',')) {
+        base64Data = base64Data.split(',')[1];
+      }
+
+      // Stage 3: Request MediaStore abstraction layer mapping
+      await FileSharer.save({
         filename: safeName,
-        path: sandboxUri,
         contentType: getMimeType(safeName),
+        base64Data: base64Data,
         android: {
           saveDirectory: 'downloads',
           relativePath: 'Download',
         },
       });
-
-      if (!savedUri) {
-        throw new Error('FileSharer did not return a saved URI.');
-      }
       return;
     } finally {
-      // Stage 3: Clean up the sandbox copy. The public MediaStore entry is the
-      // canonical one — this is just the temporary working file.
+      // Stage 4: Enforce deterministic cleanup of sandboxed resource
       await Filesystem.deleteFile({
         path: sandboxPath,
         directory: Directory.Data,

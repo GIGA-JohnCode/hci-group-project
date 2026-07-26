@@ -12,6 +12,7 @@ export function ActivityFormSheet({
   courses,
   onClose,
   onSubmit,
+  isSubmitting,
 }: {
   mode: "create" | "edit";
   initial: {
@@ -26,11 +27,13 @@ export function ActivityFormSheet({
   courses: Course[];
   onClose: () => void;
   onSubmit: (data: typeof initial) => void;
+  isSubmitting?: boolean;
 }) {
   const [form, setForm] = useState(initial);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isSubmitting) return;
     onSubmit(form);
   }
 
@@ -185,11 +188,14 @@ export function ActivityFormSheet({
           </FormField>
           <button
             type="submit"
-            className="w-full bg-primary text-primary-foreground font-bold py-3.5 rounded-xl text-sm shadow-[0_4px_14px_rgba(79,70,229,0.35)] active:scale-[0.98] transition-all"
+            disabled={isSubmitting}
+            className="w-full bg-primary text-primary-foreground font-bold py-3.5 rounded-xl text-sm shadow-[0_4px_14px_rgba(79,70,229,0.35)] active:scale-[0.98] transition-all disabled:opacity-60 disabled:scale-100"
           >
-            {mode === "create"
-              ? "Create Activity"
-              : "Save Changes"}
+            {isSubmitting
+              ? mode === "create" ? "Creating…" : "Saving…"
+              : mode === "create"
+                ? "Create Activity"
+                : "Save Changes"}
           </button>
           <div className="h-6" />
         </form>
