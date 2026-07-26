@@ -33,6 +33,7 @@ export interface Activity {
   description: string;
   isPast?: boolean;
   notif: ActivityNotif;
+  resourceCount?: number;
 }
 
 export interface Resource {

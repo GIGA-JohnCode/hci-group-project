@@ -44,6 +44,7 @@ import { typeConfig, defaultNotif, parseActivityDt } from "../utils/activity";
 import { formatDate, formatNotifDateTime } from "../utils/format";
 import { downloadFile } from "../utils/download";
 import { initOneSignal, logoutOneSignal } from "../services/onesignal";
+import { notifToIso } from "../services/activities";
 
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { MenuItem } from "../components/ui/MenuItem";
@@ -641,16 +642,14 @@ export default function App() {
       toast.error("Nothing to download — links can't be downloaded");
       return;
     }
-    toast.success(
-      `Downloading ${files.length} file${files.length > 1 ? "s" : ""}`,
-    );
     if (links > 0) {
-      toast.info(`${links} link${links > 1 ? "s were" : " was"} ignored`);
+      toast.info(`${links} link${links > 1 ? "s were" : " was"} skipped`);
     }
     clearResSelect();
     for (const r of files) {
       try {
         await downloadFile(r.url!, r.name);
+        toast.success(`Saved: ${r.name}`);
       } catch {
         toast.error(`Failed to download "${r.name}"`);
       }
@@ -1043,11 +1042,20 @@ export default function App() {
     }
     if (action === "toggleNotif") {
       if (a.notif.status === "off") {
-        setActivityNotif(a.id, {
-          ...a.notif,
-          status: "scheduled",
-        });
-        toast.success("Notifications enabled");
+        // Check whether the default 24h reminder is still in the future.
+        // If it is already past, we can't silently enable without causing an
+        // instant spurious notification — open the config sheet instead.
+        const candidateNotif = defaultNotif(a.date, a.time);
+        const candidateIso = notifToIso(candidateNotif);
+        const isInFuture = candidateIso && new Date(candidateIso) > new Date();
+        if (isInFuture) {
+          setActivityNotif(a.id, { ...candidateNotif, status: "scheduled" });
+          toast.success("Notifications enabled");
+        } else {
+          // Default time already passed — let user pick a valid future time
+          setNotifConfig({ ...a, notif: { ...a.notif, status: "scheduled" } });
+          toast.info("Pick a reminder time (default 24h window has passed).");
+        }
       } else {
         setActivityNotif(a.id, { ...a.notif, status: "off" });
         toast.success("Notifications disabled");

@@ -5,13 +5,18 @@ import { D_H, D_VIS } from "../../constants";
 /**
  * Drum (slot-machine style) picker.
  *
- * Fix history:
- *  - Replaced conflicting `scrollTop` mutations during active touch with a
- *    passive approach: we only read scrollTop once the scroll has settled
- *    (via a debounced `scrollend`-like pattern), then snap silently.
- *  - `scrollToIdx` uses `requestAnimationFrame` so React state updates don't
- *    race with the DOM write.
- *  - `isInternalScroll` guard prevents feedback loops.
+ * Snap mechanism:
+ *  - CSS `scroll-snap-type: y mandatory` on the scroll container handles ALL
+ *    snapping natively — no JS debounce required. This gives buttery smooth
+ *    momentum scrolling on mobile with a native-feeling snap-to-centre.
+ *  - The `onScroll` handler just reads the settled position to update state.
+ *  - `scrollToIdx` syncs the DOM when the parent changes `idx` externally
+ *    (e.g. after arrow button press or item click).
+ *
+ * Styling:
+ *  - No background shading on the selected row.
+ *  - Active item is rendered in solid foreground colour (black in light mode)
+ *    at larger size so it stands out clearly without any highlight box.
  */
 
 export function Drum({
@@ -43,13 +48,14 @@ export function Drum({
         if (!ref.current) return;
         if (smooth) {
           ref.current.scrollTo({ top: target, behavior: "smooth" });
-          // Allow ~400 ms for smooth scroll to finish
           setTimeout(() => {
             isInternalScroll.current = false;
           }, 400);
         } else {
           ref.current.scrollTop = target;
-          isInternalScroll.current = false;
+          requestAnimationFrame(() => {
+            isInternalScroll.current = false;
+          });
         }
       };
 
@@ -66,7 +72,7 @@ export function Drum({
   const handleScroll = useCallback(() => {
     if (isInternalScroll.current || !ref.current) return;
 
-    // Debounce: wait until scroll has settled before reading position
+    // Let CSS snap settle, then read the final position
     if (settleTid.current) clearTimeout(settleTid.current);
     settleTid.current = setTimeout(() => {
       if (!ref.current || isInternalScroll.current) return;
@@ -74,14 +80,13 @@ export function Drum({
       const rawIdx = Math.round(ref.current.scrollTop / D_H);
       const calculatedIdx = ((rawIdx % n) + n) % n;
 
-      // Notify parent only if the index actually changed
       if (calculatedIdx !== idx) {
         onIdx(calculatedIdx);
       } else if (rawIdx < n || rawIdx >= 2 * n) {
-        // Re-center into the middle copy without calling onIdx again
+        // Re-centre into the middle copy without notifying parent
         scrollToIdx(calculatedIdx, false);
       }
-    }, 100);
+    }, 80);
   }, [idx, n, onIdx, scrollToIdx]);
 
   function handleStep(delta: number) {
@@ -125,14 +130,7 @@ export function Drum({
           }}
         />
 
-        {/* Selection indicator highlight box */}
-        <div
-          className="absolute inset-x-2 rounded-xl bg-secondary/80 pointer-events-none"
-          style={{
-            top: pad,
-            height: D_H,
-          }}
-        />
+        {/* NO background highlight box — active row distinguished by size/weight alone */}
 
         <div
           ref={ref}
@@ -140,9 +138,8 @@ export function Drum({
           style={{
             height: containerHeight,
             overflowY: "scroll",
-            // Use scroll snap for native-feeling momentum on mobile.
-            // Do NOT set scrollSnapType here — let touch momentum settle
-            // naturally, then we snap programmatically via scrollToIdx.
+            // CSS scroll-snap handles all snapping natively — smooth + jitter-free on mobile
+            scrollSnapType: "y mandatory",
             scrollbarWidth: "none",
             WebkitOverflowScrolling: "touch",
           } as React.CSSProperties}
@@ -158,7 +155,8 @@ export function Drum({
                 onClick={() => handleItemClick(itemIdx)}
                 style={{
                   height: D_H,
-                }}
+                  scrollSnapAlign: "center",
+                } as React.CSSProperties}
                 className="flex items-center justify-center select-none cursor-pointer"
               >
                 <span
@@ -166,10 +164,9 @@ export function Drum({
                   style={{
                     fontSize: isSelected ? 24 : 16,
                     fontWeight: isSelected ? 800 : 500,
-                    opacity: isSelected ? 1 : 0.35,
-                    color: isSelected
-                      ? "var(--primary)"
-                      : "var(--foreground)",
+                    opacity: isSelected ? 1 : 0.3,
+                    // Active item is solid foreground (black in light mode)
+                    color: "var(--foreground)",
                   }}
                 >
                   {item}

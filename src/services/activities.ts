@@ -28,6 +28,8 @@ interface DBActivity {
   updated_at: string;
   courses?: { course_code: string; course_name: string } | null;
   due_notifications?: DBDueNotif[];
+  // Supabase COUNT subquery returns an array of { count: string }
+  activity_resources?: { count: string }[];
 }
 
 interface DBDueNotif {
@@ -84,6 +86,11 @@ const OS_REST_KEY =
   import.meta.env.VITE_ONESIGNAL_REST_API_KEY ||
   "REDACTED";
 
+/**
+ * Send an immediate push notification to all users EXCEPT the given userId.
+ * Uses include_external_user_ids (instead of segments) so the excluded user
+ * never receives the notification even if they are on the same device.
+ */
 async function onesignalBroadcast(opts: {
   heading: string;
   content: string;
@@ -91,15 +98,27 @@ async function onesignalBroadcast(opts: {
   data?: Record<string, string>;
 }) {
   try {
+    // Fetch all user IDs from profiles
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select("id");
+
+    const allIds: string[] = (profiles ?? []).map((p) => p.id);
+
+    // Exclude the actor so they don't receive their own notification
+    const targetIds = opts.excludeUserId
+      ? allIds.filter((id) => id !== opts.excludeUserId)
+      : allIds;
+
+    if (targetIds.length === 0) return;
+
     const body: Record<string, unknown> = {
       app_id: OS_APP_ID,
-      included_segments: ["All"],
+      include_external_user_ids: targetIds,
+      channel_for_external_user_ids: "push",
       headings: { en: opts.heading },
       contents: { en: opts.content },
     };
-    if (opts.excludeUserId) {
-      body.excluded_external_user_ids = [opts.excludeUserId];
-    }
     if (opts.data) {
       body.data = opts.data;
     }
@@ -143,6 +162,12 @@ export function dbToActivity(row: DBActivity, userId?: string): Activity {
     ? isoToNotif(myNotif.remind_at)
     : { ...defaultNotif(date, row.activity_time ?? ""), status: "off" as const };
 
+  // Resource count from Supabase COUNT subquery
+  const resourceCount: number =
+    row.activity_resources?.[0]?.count != null
+      ? parseInt(String(row.activity_resources[0].count), 10)
+      : 0;
+
   return {
     id: row.id,
     title: row.title,
@@ -155,6 +180,7 @@ export function dbToActivity(row: DBActivity, userId?: string): Activity {
     description: row.description ?? "",
     isPast,
     notif,
+    resourceCount,
   };
 }
 
@@ -163,7 +189,8 @@ export function dbToActivity(row: DBActivity, userId?: string): Activity {
 const SELECT = `
   id, title, type, course_id, description, activity_date, activity_time, scope, created_at, updated_at,
   courses(course_code, course_name),
-  due_notifications(id, user_id, remind_at, status)
+  due_notifications(id, user_id, remind_at, status),
+  activity_resources(count)
 `;
 
 export async function fetchActivities(userId?: string): Promise<Activity[]> {
@@ -208,7 +235,8 @@ export async function createActivity(
   // 1. Schedule 24h pre-deadline reminders in `due_notifications` for ALL users
   const notif = defaultNotif(payload.date, payload.time);
   const remindAt = notifToIso(notif);
-  if (remindAt) {
+  if (remindAt && new Date(remindAt) > new Date()) {
+    // Only schedule if the 24h reminder is still in the future
     const { data: userProfiles } = await supabase.from("profiles").select("id");
     const targetUserIds = userProfiles && userProfiles.length > 0
       ? userProfiles.map((u) => u.id)
@@ -276,8 +304,8 @@ export async function updateActivity(
   // This recalculates based on the NEW date/time.
   const newDefaultNotif = defaultNotif(payload.date, payload.time);
   const newRemindAt = notifToIso(newDefaultNotif);
-  if (newRemindAt) {
-    // Fetch existing due_notifications to know which users opted out
+  if (newRemindAt && new Date(newRemindAt) > new Date()) {
+    // Only reschedule if the reminder is still in the future
     const { data: existingNotifs } = await supabase
       .from("due_notifications")
       .select("user_id, status")
@@ -387,3 +415,6 @@ export async function updateNotif(
   );
   if (error) throw error;
 }
+
+/** Reusable export — lets other code convert a local ActivityNotif to UTC ISO */
+export { notifToIso };
