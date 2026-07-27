@@ -77,18 +77,8 @@ function notifToIso(notif: ActivityNotif): string | null {
   return localDt.toISOString();
 }
 
-// ─── OneSignal push helper ────────────────────────────────────────────────────
+// ─── OneSignal push helper (server-side via Edge Function) ───────────────────
 
-const OS_APP_ID =
-  import.meta.env.VITE_ONESIGNAL_APP_ID ||
-  "21aa1004-4174-417b-b1c5-c570243d9970";
-const OS_REST_KEY = import.meta.env.VITE_ONESIGNAL_REST_API_KEY || "";
-
-/**
- * Send an immediate push notification to all users EXCEPT the given userId.
- * Uses include_external_user_ids (instead of segments) so the excluded user
- * never receives the notification even if they are on the same device.
- */
 async function onesignalBroadcast(opts: {
   heading: string;
   content: string;
@@ -96,37 +86,8 @@ async function onesignalBroadcast(opts: {
   data?: Record<string, string>;
 }) {
   try {
-    // Fetch all user IDs from profiles
-    const { data: profiles } = await supabase
-      .from("profiles")
-      .select("id");
-
-    const allIds: string[] = (profiles ?? []).map((p) => p.id);
-
-    // Exclude the actor so they don't receive their own notification
-    const targetIds = opts.excludeUserId
-      ? allIds.filter((id) => id !== opts.excludeUserId)
-      : allIds;
-
-    if (targetIds.length === 0) return;
-
-    const body: Record<string, unknown> = {
-      app_id: OS_APP_ID,
-      include_external_user_ids: targetIds,
-      channel_for_external_user_ids: "push",
-      headings: { en: opts.heading },
-      contents: { en: opts.content },
-    };
-    if (opts.data) {
-      body.data = opts.data;
-    }
-    await fetch("https://onesignal.com/api/v1/notifications", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Basic ${OS_REST_KEY}`,
-      },
-      body: JSON.stringify(body),
+    await supabase.functions.invoke("broadcast-notification", {
+      body: opts,
     });
   } catch (err) {
     console.error("[OneSignal] Broadcast error:", err);
