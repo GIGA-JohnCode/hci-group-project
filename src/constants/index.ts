@@ -53,7 +53,12 @@ export const WD = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 export const CARD =
   "bg-card rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_16px_rgba(0,0,0,0.05)]";
 export const SHEET =
-  "bg-card rounded-t-3xl shadow-[0_-8px_40px_rgba(0,0,0,0.16)]";
+  "bg-card rounded-t-3xl md:rounded-2xl shadow-[0_-8px_40px_rgba(0,0,0,0.16)] md:shadow-[0_16px_48px_rgba(0,0,0,0.22)]";
+// md: classes to reposition a bottom-sheet into a centered modal on desktop.
+// Apply these alongside the SHEET constant on the sheet's outer motion.div.
+// Uses margin-auto centering (no transform conflict with Framer Motion).
+export const SHEET_MD =
+  "md:inset-0 md:m-auto md:w-[90vw] md:max-w-lg md:h-fit md:max-h-[85vh]";
 export const inputCls =
   "w-full bg-secondary rounded-xl px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-shadow";
 

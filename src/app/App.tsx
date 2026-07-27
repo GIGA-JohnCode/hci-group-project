@@ -1478,7 +1478,7 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.1 }}
-            className="flex items-center gap-2 px-4 min-h-[60px] bg-card shadow-[0_1px_8px_rgba(0,0,0,0.05)] z-10 shrink-0"
+            className="flex items-center gap-2 px-4 min-h-[60px] bg-card shadow-[0_1px_8px_rgba(0,0,0,0.05)] z-10 shrink-0 md:max-w-3xl md:mx-auto md:w-full"
           >
             {/* Cancel */}
             <button
@@ -1734,7 +1734,7 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.1 }}
-            className="flex items-center justify-between px-4 min-h-[60px] bg-card shadow-[0_1px_8px_rgba(0,0,0,0.05)] z-10 shrink-0"
+            className="flex items-center justify-between px-4 min-h-[60px] bg-card shadow-[0_1px_8px_rgba(0,0,0,0.05)] z-10 shrink-0 md:max-w-3xl md:mx-auto md:w-full"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               {showBack && (
@@ -1819,7 +1819,7 @@ export default function App() {
 
       {/* Content */}
       <main
-        className={`flex-1 ${onCalendarTab ? "overflow-hidden" : "overflow-y-auto overscroll-contain"}`}
+        className={`flex-1 ${onCalendarTab ? "overflow-hidden" : "overflow-y-auto overscroll-contain"} md:max-w-3xl md:mx-auto md:w-full md:order-3`}
       >
         {tab === "activities" && !inDetail && !inActRes && (
           <ActivitiesList
@@ -2000,7 +2000,7 @@ export default function App() {
       </main>
 
       {/* Bottom Tab Bar */}
-      <nav className="shrink-0 bg-card shadow-[0_-2px_12px_rgba(0,0,0,0.06)]">
+      <nav className="shrink-0 bg-card shadow-[0_-2px_12px_rgba(0,0,0,0.06)] md:shadow-[0_1px_8px_rgba(0,0,0,0.05)] md:order-2 md:max-w-3xl md:mx-auto md:w-full md:rounded-b-2xl">
         <div className="flex items-center justify-around px-2 py-1.5">
           <TabBtn
             icon={<ListChecks size={22} />}
@@ -2035,7 +2035,7 @@ export default function App() {
           {isAdmin && (
             <button
               onClick={openCreateForm}
-              className="flex items-center justify-center w-12 h-12 rounded-full bg-primary shadow-[0_4px_14px_rgba(79,70,229,0.4)] active:scale-90 transition-all"
+              className="flex items-center justify-center w-12 h-12 md:w-auto md:h-auto md:px-3 md:py-1.5 md:rounded-xl rounded-full bg-primary shadow-[0_4px_14px_rgba(79,70,229,0.4)] active:scale-90 transition-all"
             >
               <Plus
                 size={24}
@@ -2112,6 +2112,14 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* Search backdrop (desktop only) */}
+      {showSearch && (
+        <div
+          className="fixed inset-0 bg-black/30 z-[49] hidden md:block"
+          onClick={() => { setShowSearch(false); setSearchQ(""); }}
+        />
+      )}
+
       {/* Search Overlay */}
       <AnimatePresence>
         {showSearch && (
@@ -2119,7 +2127,7 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-background z-50 flex flex-col"
+            className="absolute inset-0 bg-background z-50 flex flex-col md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[90vw] md:max-w-lg md:h-[70vh] md:rounded-2xl md:shadow-[0_16px_48px_rgba(0,0,0,0.22)] md:border md:border-border md:overflow-hidden"
           >
             <div className="flex items-center gap-3 px-4 py-3 bg-card shadow-[0_1px_8px_rgba(0,0,0,0.05)]">
               <Search

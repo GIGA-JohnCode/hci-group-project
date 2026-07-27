@@ -8,7 +8,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { Resource } from "../../types";
-import { SHEET } from "../../constants";
+import { SHEET, SHEET_MD } from "../../constants";
 import { Backdrop } from "../ui/Backdrop";
 import { ResIcon } from "../ui/ResIcon";
 import { downloadFile } from "../../utils/download";
@@ -53,15 +53,15 @@ export function ResourcePopup({
     <>
       <Backdrop onClose={onClose} />
       <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
+        initial={{ y: "100%", opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: "100%", opacity: 0, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
         transition={{
           type: "spring",
           damping: 28,
           stiffness: 280,
         }}
-        className={`absolute bottom-0 left-0 right-0 z-50 ${SHEET}`}
+        className={`absolute bottom-0 left-0 right-0 z-50 ${SHEET} ${SHEET_MD}`}
       >
         <div className="w-10 h-1 bg-border rounded-full mx-auto mt-3 mb-4" />
         <div className="px-4 pb-8 space-y-4">

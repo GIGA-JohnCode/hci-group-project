@@ -10,6 +10,7 @@ import {
 import { Activity, ActivityNotif } from "../../types";
 import {
   SHEET,
+  SHEET_MD,
   TODAY_STR,
   TODAY_MS,
   TOMORROW_STR,
@@ -149,15 +150,15 @@ export function NotifConfigSheet({
     <>
       <Backdrop onClose={onClose} />
       <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
+        initial={{ y: "100%", opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: "100%", opacity: 0, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
         transition={{
           type: "spring",
           damping: 28,
           stiffness: 280,
         }}
-        className={`absolute bottom-0 left-0 right-0 z-[70] flex flex-col ${SHEET}`}
+        className={`absolute bottom-0 left-0 right-0 z-[70] flex flex-col ${SHEET} ${SHEET_MD}`}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 pt-4 pb-2 shrink-0">

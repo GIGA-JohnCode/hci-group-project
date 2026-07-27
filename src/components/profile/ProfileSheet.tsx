@@ -12,6 +12,7 @@ import {
   DatabaseZap,
 } from "lucide-react";
 import { Resource } from "../../types";
+import { SHEET_MD } from "../../constants";
 import { Backdrop } from "../ui/Backdrop";
 import { ResIcon } from "../ui/ResIcon";
 
@@ -67,15 +68,15 @@ export function ProfileSheet({
       <>
         <Backdrop onClose={onClose} />
         <motion.div
-          initial={{ y: "100%" }}
-          animate={{ y: 0 }}
-          exit={{ y: "100%" }}
+          initial={{ y: "100%", opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: "100%", opacity: 0, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
           transition={{
             type: "spring",
             damping: 28,
             stiffness: 280,
           }}
-          className={`absolute bottom-0 left-0 right-0 z-50 max-h-[85%] flex flex-col bg-card rounded-t-3xl shadow-[0_-8px_40px_rgba(0,0,0,0.16)]`}
+          className={`absolute bottom-0 left-0 right-0 z-50 max-h-[85%] md:max-h-[85vh] flex flex-col bg-card rounded-t-3xl md:rounded-2xl shadow-[0_-8px_40px_rgba(0,0,0,0.16)] md:shadow-[0_16px_48px_rgba(0,0,0,0.22)] ${SHEET_MD}`}
         >
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
             <button
@@ -139,15 +140,15 @@ export function ProfileSheet({
     <>
       <Backdrop onClose={onClose} />
       <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
+        initial={{ y: "100%", opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: "100%", opacity: 0, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
         transition={{
           type: "spring",
           damping: 28,
           stiffness: 280,
         }}
-        className={`absolute bottom-0 left-0 right-0 z-50 bg-card rounded-t-3xl shadow-[0_-8px_40px_rgba(0,0,0,0.16)]`}
+        className={`absolute bottom-0 left-0 right-0 z-50 bg-card rounded-t-3xl md:rounded-2xl shadow-[0_-8px_40px_rgba(0,0,0,0.16)] md:shadow-[0_16px_48px_rgba(0,0,0,0.22)] ${SHEET_MD}`}
       >
         <div className="w-10 h-1 bg-border rounded-full mx-auto mt-3" />
 

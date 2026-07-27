@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { motion } from "motion/react";
 import { X } from "lucide-react";
-import { SHEET, inputCls } from "../../constants";
+import { SHEET, SHEET_MD, inputCls } from "../../constants";
 import { Backdrop } from "../ui/Backdrop";
 import { FormField } from "../ui/FormField";
 
@@ -35,15 +35,15 @@ export function CourseFormSheet({
     <>
       <Backdrop onClose={onClose} />
       <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
+        initial={{ y: "100%", opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: "100%", opacity: 0, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
         transition={{
           type: "spring",
           damping: 28,
           stiffness: 280,
         }}
-        className={`absolute bottom-0 left-0 right-0 z-50 ${SHEET}`}
+        className={`absolute bottom-0 left-0 right-0 z-50 ${SHEET} ${SHEET_MD}`}
       >
         <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
           <h2 className="font-extrabold text-base">
