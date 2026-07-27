@@ -82,9 +82,7 @@ function notifToIso(notif: ActivityNotif): string | null {
 const OS_APP_ID =
   import.meta.env.VITE_ONESIGNAL_APP_ID ||
   "21aa1004-4174-417b-b1c5-c570243d9970";
-const OS_REST_KEY =
-  import.meta.env.VITE_ONESIGNAL_REST_API_KEY ||
-  "REDACTED";
+const OS_REST_KEY = import.meta.env.VITE_ONESIGNAL_REST_API_KEY || "";
 
 /**
  * Send an immediate push notification to all users EXCEPT the given userId.
