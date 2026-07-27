@@ -66,26 +66,30 @@ export async function downloadFile(
   if (Capacitor.isNativePlatform()) {
     const sandboxPath = safeName;
     try {
-      // Stage 1: Ingest network resource into isolated context
-      await Filesystem.downloadFile({
-        url: cleanUrl,
-        path: sandboxPath,
-        directory: Directory.Data,
-      });
-
-      // Stage 2: Extract binary state out of the sandbox
-      const payloadBuffer = await Filesystem.readFile({
-        path: sandboxPath,
-        directory: Directory.Data,
-      });
-
-      // Remove Data URI header if present
-      let base64Data = payloadBuffer.data as string;
-      if (base64Data.includes(',')) {
-        base64Data = base64Data.split(',')[1];
+      // Stage 1: Fetch file via standard HTTP (handles redirects, CORS, etc.)
+      const response = await fetch(cleanUrl);
+      if (!response.ok) {
+        throw new Error(`Download failed: HTTP ${response.status}`);
       }
+      const blob = await response.blob();
 
-      // Stage 3: Request MediaStore abstraction layer mapping
+      // Stage 2: Convert blob to base64
+      const arrayBuffer = await blob.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      const base64Data = btoa(binary);
+
+      // Stage 3: Write to sandbox filesystem
+      await Filesystem.writeFile({
+        path: sandboxPath,
+        data: base64Data,
+        directory: Directory.Data,
+      });
+
+      // Stage 4: Export to public Downloads via MediaStore
       await FileSharer.save({
         filename: safeName,
         contentType: getMimeType(safeName),
@@ -97,7 +101,7 @@ export async function downloadFile(
       });
       return;
     } finally {
-      // Stage 4: Enforce deterministic cleanup of sandboxed resource
+      // Stage 5: Cleanup sandbox copy
       await Filesystem.deleteFile({
         path: sandboxPath,
         directory: Directory.Data,

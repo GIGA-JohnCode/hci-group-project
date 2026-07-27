@@ -1,9 +1,8 @@
 /**
  * Supabase Edge Function: send-notifications
  *
- * Reads all due_notifications where remind_at <= now and status = 'scheduled',
- * sends a push via OneSignal REST API targeting the user's external ID
- * (= Supabase user UUID), then marks them as 'pushed'.
+ * 1. Reads due_notifications where remind_at <= now → sends scheduled reminders
+ * 2. Reads notification_now where status = 'pending' → sends immediate pushes
  *
  * Deploy:
  *   supabase functions deploy send-notifications
@@ -15,7 +14,7 @@
  * Schedule with pg_cron (run in Supabase SQL editor):
  *   select cron.schedule(
  *     'send-notifications',
- *     '* * * * *',   -- every minute
+ *     '* * * * *',
  *     $$
  *       select net.http_post(
  *         url := 'https://<project-ref>.supabase.co/functions/v1/send-notifications',
@@ -35,19 +34,6 @@ const ONESIGNAL_REST_API_KEY = Deno.env.get("ONESIGNAL_REST_API_KEY")!;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-interface DueRow {
-  id: string;
-  activity_id: string;
-  user_id: string;
-  activities: {
-    title: string;
-    type: string;
-    activity_date: string;
-    activity_time: string | null;
-    courses: { course_code: string; course_name: string } | null;
-  } | null;
-}
-
 async function sendOneSignalNotification(
   userIds: string[],
   heading: string,
@@ -63,6 +49,7 @@ async function sendOneSignalNotification(
     body: JSON.stringify({
       app_id: ONESIGNAL_APP_ID,
       include_external_user_ids: userIds,
+      channel_for_external_user_ids: "push",
       headings: { en: heading },
       contents: { en: body },
       ...(data ? { data } : {}),
@@ -90,9 +77,24 @@ Deno.serve(async (req) => {
   }
 
   const now = new Date().toISOString();
+  let totalSent = 0;
+  let totalFailed = 0;
 
-  // Fetch all due, undelivered notifications
-  const { data: rows, error } = await supabase
+  // ── Part 1: Process due_notifications (scheduled reminders) ───────────────
+  interface DueRow {
+    id: string;
+    activity_id: string;
+    user_id: string;
+    activities: {
+      title: string;
+      type: string;
+      activity_date: string;
+      activity_time: string | null;
+      courses: { course_code: string; course_name: string } | null;
+    } | null;
+  }
+
+  const { data: dueRows, error: dueErr } = await supabase
     .from("due_notifications")
     .select(`
       id,
@@ -106,19 +108,14 @@ Deno.serve(async (req) => {
     .eq("status", "scheduled")
     .lte("remind_at", now);
 
-  if (error) {
-    console.error("[send-notifications] fetch error:", error);
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+  if (dueErr) {
+    console.error("[send-notifications] due_notifications fetch error:", dueErr);
   }
 
-  if (!rows || rows.length === 0) {
-    return new Response(JSON.stringify({ sent: 0 }), { status: 200 });
-  }
+  const dueSent: string[] = [];
+  const dueFailed: string[] = [];
 
-  const sent: string[] = [];
-  const failed: string[] = [];
-
-  for (const row of rows as DueRow[]) {
+  for (const row of (dueRows ?? []) as DueRow[]) {
     const act = row.activities;
     if (!act) continue;
 
@@ -133,23 +130,90 @@ Deno.serve(async (req) => {
         body,
         { activity_id: row.activity_id },
       );
-      sent.push(row.id);
+      dueSent.push(row.id);
     } catch (err) {
-      console.error(`[send-notifications] failed for row ${row.id}:`, err);
-      failed.push(row.id);
+      console.error(`[send-notifications] due_notification failed for ${row.id}:`, err);
+      dueFailed.push(row.id);
     }
   }
 
-  // Mark successfully sent ones as 'pushed'
-  if (sent.length > 0) {
+  if (dueSent.length > 0) {
     await supabase
       .from("due_notifications")
       .update({ status: "pushed" })
-      .in("id", sent);
+      .in("id", dueSent);
   }
 
+  totalSent += dueSent.length;
+  totalFailed += dueFailed.length;
+
+  // ── Part 2: Process notification_now (immediate pushes) ───────────────────
+  interface NowRow {
+    id: string;
+    target_user: string | null;
+    title: string;
+    body: string | null;
+    data: Record<string, string> | null;
+    category: string;
+    status: string;
+  }
+
+  const { data: nowRows, error: nowErr } = await supabase
+    .from("notification_now")
+    .select("id, target_user, title, body, data, category, status")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true })
+    .limit(50);
+
+  if (nowErr) {
+    console.error("[send-notifications] notification_now fetch error:", nowErr);
+  }
+
+  const nowSent: string[] = [];
+
+  for (const row of (nowRows ?? []) as NowRow[]) {
+    try {
+      if (row.target_user) {
+        // Targeted push to specific user
+        await sendOneSignalNotification(
+          [row.target_user],
+          row.title,
+          row.body ?? "",
+          row.data ?? undefined,
+        );
+      } else {
+        // Broadcast to all users
+        const { data: profiles } = await supabase
+          .from("profiles")
+          .select("id");
+        const allIds = (profiles ?? []).map((p) => p.id);
+        if (allIds.length > 0) {
+          await sendOneSignalNotification(
+            allIds,
+            row.title,
+            row.body ?? "",
+            row.data ?? undefined,
+          );
+        }
+      }
+      nowSent.push(row.id);
+    } catch (err) {
+      console.error(`[send-notifications] notification_now failed for ${row.id}:`, err);
+      totalFailed++;
+    }
+  }
+
+  if (nowSent.length > 0) {
+    await supabase
+      .from("notification_now")
+      .update({ status: "sent", sent_at: now })
+      .in("id", nowSent);
+  }
+
+  totalSent += nowSent.length;
+
   return new Response(
-    JSON.stringify({ sent: sent.length, failed: failed.length }),
+    JSON.stringify({ sent: totalSent, failed: totalFailed }),
     { status: 200, headers: { "Content-Type": "application/json" } },
   );
 });
